@@ -17,7 +17,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Any
 
 
 def _db_path() -> Path:
@@ -96,7 +96,7 @@ class MeterStore:
             )
             self._conn.commit()
 
-    def create_key(self, name: str = "", **limits) -> str:
+    def create_key(self, name: str = "", **limits: int) -> str:
         key = "hk_" + secrets.token_urlsafe(24)
         self.upsert_key(key, name=name, **limits)
         return key
@@ -107,7 +107,7 @@ class MeterStore:
             self._conn.commit()
             return cur.rowcount > 0
 
-    def list_keys(self):
+    def list_keys(self) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
                 "SELECT key,name,active,rpm,daily,token_daily,created_at FROM api_keys ORDER BY created_at DESC"
@@ -160,11 +160,11 @@ class MeterStore:
             self._conn.commit()
         return True, "ok"
 
-    def usage_summary(self, key: Optional[str] = None):
+    def usage_summary(self, key: Optional[str] = None) -> list[dict[str, Any]]:
         now = time.time()
         day_ago = now - 86400
         q = "SELECT key, COUNT(*) requests, COALESCE(SUM(tokens),0) tokens FROM usage WHERE ts>=?"
-        args = [day_ago]
+        args: list[float | str] = [day_ago]
         if key:
             q += " AND key=?"
             args.append(key)
@@ -173,6 +173,6 @@ class MeterStore:
             rows = self._conn.execute(q, args).fetchall()
         return [dict(r) for r in rows]
 
-    def close(self):
+    def close(self) -> None:
         with self._lock:
             self._conn.close()

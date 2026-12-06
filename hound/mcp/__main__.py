@@ -1,3 +1,4 @@
+import asyncio
 from .server import main
 
-main()
+asyncio.run(main())

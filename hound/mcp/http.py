@@ -55,17 +55,17 @@ def create_app(meter: MeterStore | None = None) -> Starlette:
     )
 
     @contextlib.asynccontextmanager
-    async def lifespan(app: Starlette):
+    async def lifespan(app: Starlette) -> None:
         await session.start()
         async with session_manager.run():
             yield
         await session.stop()
         store.close()
 
-    async def health(_request: Request):
+    async def health(_request: Request) -> PlainTextResponse:
         return PlainTextResponse("ok")
 
-    async def mcp_guarded(scope, receive, send):
+    async def mcp_guarded(scope: Any, receive: Any, send: Any) -> None:
         # ASGI-level guard so we can wrap handle_request
         request = Request(scope, receive)
         path = request.url.path
@@ -79,7 +79,7 @@ def create_app(meter: MeterStore | None = None) -> Starlette:
             return await resp(scope, receive, send)
         return await session_manager.handle_request(scope, receive, send)
 
-    async def admin_keys(request: Request):
+    async def admin_keys(request: Request) -> JSONResponse:
         if not _is_admin(request):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         if request.method == "GET":
@@ -95,13 +95,13 @@ def create_app(meter: MeterStore | None = None) -> Starlette:
             pass
         key = store.create_key(
             name=str(body.get("name", "")),
-            rpm=body.get("rpm"),
-            daily=body.get("daily"),
-            token_daily=body.get("token_daily"),
+            rpm=int(body.get("rpm", 60)),
+            daily=int(body.get("daily", 2000)),
+            token_daily=int(body.get("token_daily", 0)),
         )
         return JSONResponse({"key": key, "name": body.get("name", "")}, status_code=201)
 
-    async def admin_revoke(request: Request):
+    async def admin_revoke(request: Request) -> JSONResponse:
         if not _is_admin(request):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         try:
@@ -111,7 +111,7 @@ def create_app(meter: MeterStore | None = None) -> Starlette:
         revoked = store.revoke_key(str(body.get("key", "")))
         return JSONResponse({"revoked": revoked})
 
-    async def admin_usage(request: Request):
+    async def admin_usage(request: Request) -> JSONResponse:
         if not _is_admin(request):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         key = request.query_params.get("key")

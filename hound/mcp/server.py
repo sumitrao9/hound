@@ -15,6 +15,7 @@ import logging
 import os
 from typing import Any
 
+from playwright.async_api import Browser, BrowserContext, Page
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import CallToolResult, ListToolsResult, TextContent, Tool
@@ -30,13 +31,13 @@ DEFAULT_DB = os.environ.get("HOUND_DB", "hound-selectors.db")
 MAX_BUDGET_TOKENS = int(os.environ.get("HOUND_MAX_BUDGET", "20000"))
 DEFAULT_BUDGET_TOKENS = int(os.environ.get("HOUND_DEFAULT_BUDGET", "1200"))
 
-def prop(name, type, description, **extra):
-    schema = {"type": type, "description": description}
+def prop(name: str, type: str, description: str, **extra: Any) -> tuple[str, dict[str, Any]]:
+    schema: dict[str, Any] = {"type": type, "description": description}
     schema.update(extra)
     return name, schema
 
 
-def budget_prop():
+def budget_prop() -> tuple[str, dict[str, Any]]:
     return prop(
         "max_tokens", "integer",
         f"Token ceiling. Default {DEFAULT_BUDGET_TOKENS}.",
@@ -44,7 +45,7 @@ def budget_prop():
     )
 
 
-def profile_prop(default=Profile.BALANCED):
+def profile_prop(default: Profile = Profile.BALANCED) -> tuple[str, dict[str, Any]]:
     return prop(
         "profile", "string",
         "How much of the page to return. Default balanced.",
@@ -59,7 +60,7 @@ TOOLS = [
             "Open a URL and return a budgeted page snapshot. Use this instead of a "
             "raw fetch when the page is rendered client-side or needs a real browser."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 prop("url", "string", "Absolute URL to open."),
@@ -78,7 +79,7 @@ TOOLS = [
             "unless the page navigated, so this is cheap to call after an action. "
             "Set full_snapshot=true after a navigation to get every element ref."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 budget_prop(),
@@ -94,7 +95,7 @@ TOOLS = [
             "ref (e1, e2) or CSS selector. Returns a compact confirmation plus whatever "
             "changed on the page."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 prop("action", "string", "Action to perform.",
@@ -114,7 +115,7 @@ TOOLS = [
             "Use this when you know what you want to click but not where it is, which "
             "avoids paying for a full page snapshot."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 prop("text", "string", "Substring of the accessible name."),
@@ -132,7 +133,7 @@ TOOLS = [
             "Reports a confidence level and a verified flag so you can tell a successful "
             "extraction from an empty one."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 prop("root", "string", "Repeating container selector, e.g. 'li.job'."),
@@ -150,7 +151,7 @@ TOOLS = [
             "if it was verified to match a real, actionable element. Verified repairs are "
             "remembered per site, so later runs on the same site start already fixed."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 prop("selector", "string", "The selector that stopped working."),
@@ -165,7 +166,7 @@ TOOLS = [
             "Return token spend for the current session. Use this to check whether a "
             "flow is running expensive before adding more steps."
         ),
-        inputSchema={"type": "object", "properties": {}},
+        input_schema={"type": "object", "properties": {}},
     ),
     Tool(
         name="browser_screenshot",
@@ -174,7 +175,7 @@ TOOLS = [
             "image data when within the token budget, otherwise returns size metadata so "
             "you can increase max_tokens. Use for visual verification or debugging."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 prop("selector", "string", "Optional CSS selector to capture a specific element."),
@@ -192,7 +193,7 @@ TOOLS = [
             "or triggering app-specific behavior. The script runs as a function body; "
             "return a value to capture it."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 prop("script", "string", "JavaScript expression or function body to evaluate, e.g. '() => document.title'."),
@@ -208,7 +209,7 @@ TOOLS = [
             "Wait for a selector, visible text, or a short delay. Use after actions that "
             "trigger async UI updates before taking a snapshot."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 prop("selector", "string", "CSS selector to wait for."),
@@ -226,7 +227,7 @@ TOOLS = [
             "Return cleaned, budgeted text content from the page or a specific element. "
             "Cheaper than a full snapshot when you only need readable text."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 prop("selector", "string", "Optional CSS selector to scope extraction."),
@@ -238,7 +239,7 @@ TOOLS = [
     Tool(
         name="browser_scroll",
         description="Scroll the page or a specific element up or down.",
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 prop("direction", "string", "Scroll direction.", enum=["up", "down"], default="down"),
@@ -254,7 +255,7 @@ TOOLS = [
             "Generate a PDF of the current page. Returns base64 PDF data when within the "
             "token budget, otherwise returns size metadata. Chromium only."
         ),
-        inputSchema={
+        input_schema={
             "type": "object",
             "properties": dict([
                 budget_prop(),
@@ -270,9 +271,9 @@ class HoundServer:
     def __init__(self, db_path: str | None = None, headless: bool = True):
         self.store = SelectorStore(db_path or DEFAULT_DB)
         self.headless = headless
-        self.browser = None
-        self.context = None
-        self.page = None
+        self.browser: Browser | None = None
+        self.context: BrowserContext | None = None
+        self.page: Page | None = None
         self.engine: BudgetedBrowser | None = None
         self.spend: list[dict[str, Any]] = []
 
@@ -281,8 +282,11 @@ class HoundServer:
 
         self._pw = await async_playwright().start()
         self.browser = await self._pw.chromium.launch(headless=self.headless)
+        assert self.browser is not None
         self.context = await self.browser.new_context()
+        assert self.context is not None
         self.page = await self.context.new_page()
+        assert self.page is not None
         self.engine = BudgetedBrowser(
             self.page,
             store=self.store,
@@ -300,7 +304,7 @@ class HoundServer:
             await self._pw.stop()
         self.store.close()
 
-    def _record(self, tool: str, result) -> None:
+    def _record(self, tool: str, result: Any) -> None:
         self.spend.append(
             {
                 "tool": tool,
@@ -321,6 +325,7 @@ class HoundServer:
 
     async def tool_open(self, args: dict) -> Any:
         budget = self._budget({**args, "profile": args.get("profile", Profile.BALANCED.value)})
+        assert self.engine is not None
         result = await self.engine.goto(
             args["url"], wait_until=args.get("wait_until", "load")
         )
@@ -330,6 +335,7 @@ class HoundServer:
 
     async def tool_snapshot(self, args: dict) -> Any:
         budget = self._budget(args)
+        assert self.engine is not None
         result = await self.engine.snapshot(
             budget=budget, delta=not args.get("full_snapshot", False)
         )
@@ -338,6 +344,7 @@ class HoundServer:
 
     async def tool_act(self, args: dict) -> Any:
         budget = self._budget({**args, "profile": args.get("profile", Profile.MINIMAL.value)})
+        assert self.engine is not None
         result = await self.engine.act(
             args["action"],
             args["target"],
@@ -374,6 +381,7 @@ class HoundServer:
 
     async def tool_extract(self, args: dict) -> Any:
         assert self.engine is not None
+        assert self.page is not None
         root = args["root"]
         fields: dict[str, str] = args["fields"]
         limit = 200
@@ -547,10 +555,10 @@ class HoundServer:
 def build_server() -> Server:
     session = HoundServer(headless=os.environ.get("HOUND_HEADLESS", "1") != "0")
 
-    async def on_list_tools(_ctx, _params):
+    async def on_list_tools(_ctx: Any, _params: Any) -> ListToolsResult:
         return ListToolsResult(tools=TOOLS)
 
-    async def on_call_tool(_ctx, params):
+    async def on_call_tool(_ctx: Any, params: Any) -> CallToolResult:
         result = await session.dispatch(params.name, params.arguments or {})
         return CallToolResult(content=[TextContent(type="text", text=result.render())])
 
