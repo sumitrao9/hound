@@ -13,7 +13,7 @@ from __future__ import annotations
 import contextlib
 import os
 import secrets
-from typing import Any
+from typing import Any, AsyncIterator
 
 import uvicorn
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
@@ -55,7 +55,7 @@ def create_app(meter: MeterStore | None = None) -> Starlette:
     )
 
     @contextlib.asynccontextmanager
-    async def lifespan(app: Starlette) -> None:
+    async def lifespan(app: Starlette) -> AsyncIterator[None]:
         await session.start()
         async with session_manager.run():
             yield

@@ -96,7 +96,7 @@ class MeterStore:
             )
             self._conn.commit()
 
-    def create_key(self, name: str = "", **limits: int) -> str:
+    def create_key(self, name: str = "", **limits: Any) -> str:
         key = "hk_" + secrets.token_urlsafe(24)
         self.upsert_key(key, name=name, **limits)
         return key
