@@ -15,10 +15,10 @@ import logging
 import os
 from typing import Any
 
-from playwright.async_api import Browser, BrowserContext, Page
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import CallToolResult, ListToolsResult, TextContent, Tool
+from playwright.async_api import Browser, BrowserContext, Page
 
 from hound.core.budget import Budget, Profile, estimate_tokens
 from hound.core.engine import BudgetedBrowser

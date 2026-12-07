@@ -17,6 +17,7 @@ wrong data, which is worse than failing loudly.
 from __future__ import annotations
 
 import logging
+from functools import lru_cache
 import re
 import sqlite3
 import time
@@ -230,6 +231,7 @@ class SelectorStore:
 # -- candidate generation and scoring ---------------------------------------
 
 
+@lru_cache(maxsize=4096)
 def _volatility(selector: str) -> float:
     """How likely this selector is to change on the next deploy."""
     low = selector.lower()
