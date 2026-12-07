@@ -30,7 +30,8 @@ jobs:
 
       - name: Run unit tests (exclude live browser)
         run: |
-          pytest -v -m "not live"
+          pytest -v -m "not live" --cov=hound --cov-report=xml
+          python -m coverage report --fail-under=60
 
   live-tests:
     runs-on: ubuntu-latest
