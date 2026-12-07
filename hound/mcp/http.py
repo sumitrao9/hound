@@ -133,7 +133,7 @@ def create_app(meter: MeterStore | None = None) -> Starlette:
 
 
 def main() -> None:
-    host = os.environ.get("HOUND_HOST", "0.0.0.0")
+    host = os.environ.get("HOUND_HOST", "127.0.0.1")
     port = int(os.environ.get("HOUND_PORT", os.environ.get("PORT", "8000")))
     uvicorn.run(create_app(), host=host, port=port, log_level=os.environ.get("HOUND_LOG_LEVEL", "info"))
 
