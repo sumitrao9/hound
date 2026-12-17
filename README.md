@@ -130,3 +130,17 @@ MIT
 - Demo notebook: "Build a research agent crew that browses, extracts, and cites"
 
 **Compatible versions:** `hound@main` + `python-sdk@main` + `zlibrary-mcp@80154cb` (verified)
+
+## Recruiter Quick-Check
+
+### Try it live (Docker)
+```bash
+docker compose up --build
+# HTTP MCP endpoint: http://localhost:8000/mcp   Health: http://localhost:8000/health
+```
+
+### How to contribute
+See [CONTRIBUTING.md](./CONTRIBUTING.md). Issues labeled `good first issue` + `help wanted` are starter-friendly — comment before starting.
+
+### Stay live
+Designed to run via `docker compose` and stay up for review. CI runs on every push.
